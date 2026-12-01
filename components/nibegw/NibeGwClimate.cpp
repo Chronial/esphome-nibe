@@ -52,25 +52,6 @@ enum RmuDataFlagsBits {
 
 #define RMU_DATA_FLAGS0_USE_ROOM_SENSOR_SX(index) (RMU_DATA_FLAGS0_USE_ROOM_SENSOR_S1 << (index))
 
-request_data_type build_request_data(uint8_t token, request_data_type payload) {
-  request_data_type data = {
-      STARTBYTE_SLAVE,
-      token,
-      (uint8_t) payload.size(),
-  };
-
-  for (auto &val : payload)
-    data.push_back(val);
-
-  uint8_t checksum = 0;
-  for (auto &val : data)
-    checksum ^= val;
-  if (checksum == 0x5c)
-    checksum = 0xc5;
-  data.push_back(checksum);
-  return data;
-}
-
 request_data_type set_u16_index(int index, int value) {
   return {(uint8_t) index, (uint8_t) (value & 0xff), (uint8_t) ((value >> 8) & 0xff)};
 }

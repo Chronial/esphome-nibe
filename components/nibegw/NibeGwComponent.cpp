@@ -4,6 +4,25 @@ namespace esphome {
 
 namespace nibegw {
 
+request_data_type build_request_data(uint8_t token, request_data_type payload) {
+  request_data_type data = {
+      STARTBYTE_SLAVE,
+      token,
+      (uint8_t) payload.size(),
+  };
+
+  for (auto &val : payload)
+    data.push_back(val);
+
+  uint8_t checksum = 0;
+  for (auto &val : data)
+    checksum ^= val;
+  if (checksum == 0x5c)
+    checksum = 0xc5;
+  data.push_back(checksum);
+  return data;
+}
+
 NibeGwComponent::NibeGwComponent(esphome::GPIOPin *dir_pin) {
   gw_ = new NibeGw(this, dir_pin);
   gw_->setCallback(

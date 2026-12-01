@@ -22,6 +22,7 @@
  *    0x16 = SMS40
  *    0x19 = RMU40
  *    0x20 = MODBUS40
+ *    0x90-0x93 = HTS40 1-4
  *
  *  Checksum: XOR
  *
@@ -62,6 +63,8 @@ enum eTokenType {
   MODBUS_READ_RESP = 0x6A,
   WRITE_TOKEN = 0x6B,
   MODBUS_WRITE_RESP = 0x6C,
+  HTS_DATA_FULL_TOKEN = 0x91,
+  HTS_DATA_TOKEN = 0x92,
   ACCESSORY_TOKEN = 0xEE,
 };
 
@@ -93,6 +96,10 @@ typedef std::function<int(uint16_t address, uint8_t command, uint8_t *data)> cal
 #define RMU40_S4 0x1C
 #define MODBUS40 0x20
 #define DEH500 0x27
+#define HTS40_1 0x90
+#define HTS40_2 0x91
+#define HTS40_3 0x92
+#define HTS40_4 0x93
 #define EME20 0xA4
 
 class NibeGw {

@@ -34,6 +34,9 @@ using socket_ptr_type = std::unique_ptr<socket::ListenSocket>;
 using socket_ptr_type = std::unique_ptr<socket::Socket>;
 #endif
 
+/// Build a slave response frame: C0 <token> <len> <payload...> <xor checksum>
+request_data_type build_request_data(uint8_t token, request_data_type payload);
+
 struct request_socket_type {
   int port;
   socket_ptr_type socket;

@@ -181,6 +181,49 @@ sensor:
   
 ```
 
+### Virtual HTS 40 humidity sensor
+
+The gateway can emulate up to four NIBE HTS 40 humidity/temperature sensors (F-series heat pumps and VVM indoor
+units that support HTS 40). The heat pump then gets room temperature, relative humidity and dew point
+from any ESPHome sensor, for example a Home Assistant entity. It uses the values for:
+
+* the room temperature of the climate systems the HTS is assigned to,
+* "limit RH in the room" for heating and cooling,
+* "prevent condensation" in cooling. The minimum cooling supply temperature becomes dew point + 2 K.
+
+Do not enable this if a real HTS 40 with the same unit number (DIP switch) is connected.
+
+```yaml
+nibegw:
+  # ...
+  hts40:
+    - unit: 1                    # 1-4, bus address 0x90-0x93
+      temperature: room_temperature
+      humidity: room_humidity
+      pressure: air_pressure     # optional, hPa (500-1150)
+
+sensor:
+  - platform: homeassistant
+    id: room_temperature
+    entity_id: sensor.living_room_temperature
+  - platform: homeassistant
+    id: room_humidity
+    entity_id: sensor.living_room_humidity
+```
+
+On the heat pump, activate "HTS humidity sensor" 1-4 in menu 5.2.4 (accessories). You can also run the accessory
+search in the start guide (menu 5.7), which finds it automatically. Then pick which HTS serves each climate system
+in menu 5.3.16. The menus and the use of room temperature, humidity and dew point depend on the heat pump model.
+
+Notes:
+
+* Temperatures outside 0.1-59.9 °C and missing sensor values (`NaN`) are sent as "no reading". The heat pump raises
+  a humidity sensor alarm after about 60 consecutive invalid humidity readings.
+* The heat pump smooths the values over roughly the last 20 polls.
+* If the ESPHome device stops answering, the heat pump raises "Com. flt accessory HTS x", just like with a real sensor.
+* ESPHome only republishes Home Assistant sensors when they change, and the last value is sent until then. If the
+  source can freeze, consider a `timeout` filter so a stale humidity does not keep feeding the dew point calculation.
+
 ## Parsing
 
 Currently no actual parsing of the payload is performed on the ESPHome device, this must be handled by external application.

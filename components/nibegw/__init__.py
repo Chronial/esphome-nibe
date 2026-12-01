@@ -4,13 +4,17 @@ from functools import reduce
 import esphome.config_validation as cv
 import esphome.codegen as cg
 from esphome.const import (
+    CONF_HUMIDITY,
     CONF_ID,
     CONF_PORT,
+    CONF_PRESSURE,
+    CONF_TEMPERATURE,
+    CONF_VERSION,
 )
 from esphome import pins
 from esphome.components.network import IPAddress
 from enum import IntEnum, Enum
-from esphome.components import uart, socket
+from esphome.components import uart, socket, sensor
 from esphome.types import ConfigType
 
 AUTO_LOAD = ["sensor", "climate"]
@@ -18,6 +22,7 @@ DEPENDENCIES = ["logger"]
 
 nibegw_ns = cg.esphome_ns.namespace("nibegw")
 NibeGwComponent = nibegw_ns.class_("NibeGwComponent", cg.Component, uart.UARTDevice)
+NibeGwHts = nibegw_ns.class_("NibeGwHts", cg.Component)
 
 CONF_DIR_PIN = "dir_pin"
 CONF_TARGET = "target"
@@ -38,6 +43,8 @@ CONF_TOKEN = "token"
 CONF_COMMAND = "command"
 CONF_DATA = "data"
 CONF_CONSTANTS = "constants"
+CONF_HTS40 = "hts40"
+CONF_UNIT = "unit"
 
 
 class Addresses(IntEnum):
@@ -49,6 +56,10 @@ class Addresses(IntEnum):
     RMU40_S3 = 0x1B
     RMU40_S4 = 0x1C
     DEH500 = 0x27
+    HTS40_1 = 0x90
+    HTS40_2 = 0x91
+    HTS40_3 = 0x92
+    HTS40_4 = 0x93
     EME20 = 0xA4
 
 
@@ -57,6 +68,8 @@ class Token(IntEnum):
     MODBUS_WRITE = 0x6B
     RMU_WRITE = 0x60
     RMU_DATA = 0x63
+    HTS_DATA_FULL = 0x91
+    HTS_DATA = 0x92
     ACCESSORY = 0xEE
 
 
@@ -132,6 +145,35 @@ PORTS_SCHEMA = cv.Schema(
     }
 )
 
+
+def _hts_version(value):
+    value = cv.hex_uint16_t(value)
+    if value == 0:
+        raise cv.Invalid("version must not be 0, the heat pump treats 0 as 'no accessory'")
+    if value == 0x5C5C:
+        raise cv.Invalid("0x5C5C can not be sent unescaped on the bus")
+    return value
+
+
+HTS40_SCHEMA = cv.Schema(
+    {
+        cv.GenerateID(): cv.declare_id(NibeGwHts),
+        cv.Required(CONF_UNIT): cv.int_range(min=1, max=4),
+        cv.Required(CONF_TEMPERATURE): cv.use_id(sensor.Sensor),
+        cv.Required(CONF_HUMIDITY): cv.use_id(sensor.Sensor),
+        cv.Optional(CONF_PRESSURE): cv.use_id(sensor.Sensor),
+        cv.Optional(CONF_VERSION, default=0x0100): _hts_version,
+    }
+).extend(cv.COMPONENT_SCHEMA)
+
+
+def _validate_hts40_units(config: ConfigType) -> ConfigType:
+    units = [hts[CONF_UNIT] for hts in config[CONF_HTS40]]
+    if len(units) != len(set(units)):
+        raise cv.Invalid("Each HTS40 unit number may only be used once", [CONF_HTS40])
+    return config
+
+
 UDP_SCHEMA = cv.Schema(
     {
         cv.Optional(CONF_TARGET, []): cv.ensure_list(TARGET_SCHEMA),
@@ -152,12 +194,14 @@ CONFIG_SCHEMA = cv.All(
             cv.Required(CONF_UDP): UDP_SCHEMA,
             cv.Optional(CONF_DIR_PIN): pins.gpio_output_pin_schema,
             cv.Optional(CONF_CONSTANTS, default=[]): cv.ensure_list(CONSTANTS_SCHEMA),
+            cv.Optional(CONF_HTS40, default=[]): cv.ensure_list(HTS40_SCHEMA),
         }
     )
     .extend(cv.COMPONENT_SCHEMA)
     .extend(uart.UART_DEVICE_SCHEMA),
     _upgrade_ports,
     _consume_nibegw_sockets,
+    _validate_hts40_units,
 )
 
 
@@ -213,3 +257,17 @@ async def to_code(config):
             request[CONF_DATA],
         )
         cg.add(var.set_request(request[CONF_ADDRESS], request[CONF_TOKEN], data))
+
+    for hts_config in config[CONF_HTS40]:
+        hts = cg.new_Pvariable(hts_config[CONF_ID])
+        await cg.register_component(hts, hts_config)
+        cg.add(hts.set_gw(var))
+        cg.add(hts.set_unit(hts_config[CONF_UNIT]))
+        cg.add(hts.set_version(hts_config[CONF_VERSION]))
+        temperature = await cg.get_variable(hts_config[CONF_TEMPERATURE])
+        cg.add(hts.set_temperature_sensor(temperature))
+        humidity = await cg.get_variable(hts_config[CONF_HUMIDITY])
+        cg.add(hts.set_humidity_sensor(humidity))
+        if CONF_PRESSURE in hts_config:
+            pressure = await cg.get_variable(hts_config[CONF_PRESSURE])
+            cg.add(hts.set_pressure_sensor(pressure))
